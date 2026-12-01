@@ -33,6 +33,22 @@ if ! pgrep -f ForzaHorizon6 >/dev/null; then
   echo "WARNING: Forza Horizon 6 is not running. Start the game first, load into the world, then run this."
 fi
 
+# 0) BEST: join the running game's own container + wineserver (pressure-vessel).
+#    protontricks/proton started from outside create a NEW container and cannot see the game.
+LAUNCH_CLIENT="$(command -v steam-runtime-launch-client || true)"
+[ -z "$LAUNCH_CLIENT" ] && LAUNCH_CLIENT="$(ls "$STEAM"/steamapps/common/SteamLinuxRuntime_*/pressure-vessel/bin/steam-runtime-launch-client 2>/dev/null | head -1 || true)"
+[ -z "$LAUNCH_CLIENT" ] && LAUNCH_CLIENT="$(ls "$STEAM"/steamrt64/pv-runtime/steam-runtime-steamrt/bin/steam-runtime-launch-client 2>/dev/null | head -1 || true)"
+GAME_PROTON="$(ps -eo args | grep -m1 '^python3 .*/proton waitforexitandrun' | sed -e 's/^python3 //' -e 's#/proton waitforexitandrun.*##' || true)"
+if [ -n "$LAUNCH_CLIENT" ] && [ -x "$GAME_PROTON/proton" ] && pgrep -f 'forzahorizon6.exe' >/dev/null; then
+  echo "Joining running game container: $GAME_PROTON"
+  CP="$(ls -d "$STEAM"/steamapps/compatdata/"$APPID" 2>/dev/null | head -1)"
+  [ -z "$CP" ] && for lib in "${LIBS[@]}"; do [ -d "$lib/steamapps/compatdata/$APPID" ] && CP="$lib/steamapps/compatdata/$APPID"; done
+  exec "$LAUNCH_CLIENT" --bus-name="com.steampowered.App$APPID" -- \
+    env STEAM_COMPAT_DATA_PATH="$CP" STEAM_COMPAT_CLIENT_INSTALL_PATH="$STEAM" SteamAppId="$APPID" \
+    "$GAME_PROTON/proton" run "$EXE"
+fi
+echo "Could not join the running game container (is the game running? launch-client found: ${LAUNCH_CLIENT:-no}). Falling back; the trainer may not see the game."
+
 # 1) protontricks (easiest, works on SteamOS Desktop Mode)
 if command -v protontricks-launch >/dev/null; then
   exec protontricks-launch --appid "$APPID" "$EXE"
