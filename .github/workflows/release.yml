@@ -1,0 +1,32 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x', dotnet-quality: 'ga' }
+      - name: Publish
+        run: dotnet publish FH6Mod.csproj -c Release -r win-x64 --self-contained -o out
+      - name: Package (Windows + SteamOS/Wine)
+        shell: bash
+        run: |
+          VER=$(grep -oP '(?<=<Version>)[^<]+' FH6Mod.csproj)
+          mkdir -p pkg/steamos
+          cp out/FH6AllInOneTrainer.exe pkg/
+          cp steamos/* pkg/steamos/
+          cp README.md LICENSE pkg/
+          (cd pkg && 7z a -tzip ../FH6AllInOneTrainer-v$VER-win-steamos.zip .)
+          echo "ZIP=FH6AllInOneTrainer-v$VER-win-steamos.zip" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with: { name: release-zip, path: '${{ env.ZIP }}' }
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with: { files: '${{ env.ZIP }}', generate_release_notes: true }

@@ -23,6 +23,10 @@ Current release: **v8.4.0** — download from [GitHub Releases](../../releases).
 
 Get the `.zip` from **[GitHub Releases](../../releases)**, extract, and run `FH6AllInOneTrainer.exe` as Administrator. Check the title bar shows the version you downloaded.
 
+## Steam Deck / SteamOS (Wine/Proton)
+
+The release zip also works on SteamOS via Proton: see [steamos/README-SteamOS.md](steamos/README-SteamOS.md) and use `steamos/run-trainer.sh` so the trainer runs in the game's Proton prefix.
+
 ## How to use
 
 1. Start Forza Horizon 6 and **load fully into the world** (be driving, not in a menu).
