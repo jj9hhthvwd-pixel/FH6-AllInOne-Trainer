@@ -45,7 +45,69 @@ public sealed class GameProcessService : IDisposable
     public GameProcessService(LogService log)
     {
         _log = log;
+        LogEnvironment();
         _poll = new Timer(_ => Poll(), null, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+    }
+
+    private int _pollCount;
+    private string _lastProcSnapshot = "";
+
+    private void LogEnvironment()
+    {
+        try
+        {
+            _log.Info($"[diag] OS: {System.Runtime.InteropServices.RuntimeInformation.OSDescription}, 64bit={Environment.Is64BitProcess}, ");
+            _log.Info($"[diag] Exe dir: {AppContext.BaseDirectory}  user={Environment.UserName}  pid={Environment.ProcessId}");
+            var wine = GetWineVersion();
+            _log.Info(wine is null ? "[diag] Wine: not detected (native Windows)" : $"[diag] Wine/Proton detected: wine {wine}");
+            foreach (var v in new[] { "WINEPREFIX", "STEAM_COMPAT_DATA_PATH", "SteamAppId", "WINEDEBUG", "PROTON_VERSION" })
+            {
+                var val = Environment.GetEnvironmentVariable(v);
+                if (!string.IsNullOrEmpty(val)) _log.Info($"[diag] env {v}={val}");
+            }
+        }
+        catch (Exception ex) { _log.Error($"[diag] environment logging failed: {ex.Message}"); }
+    }
+
+    private static string? GetWineVersion()
+    {
+        try
+        {
+            if (!System.Runtime.InteropServices.NativeLibrary.TryLoad("ntdll.dll", out var h)) return null;
+            if (!System.Runtime.InteropServices.NativeLibrary.TryGetExport(h, "wine_get_version", out var f)) return null;
+            unsafe
+            {
+                var ptr = ((delegate* unmanaged<IntPtr>)f)();
+                return System.Runtime.InteropServices.Marshal.PtrToStringAnsi(ptr);
+            }
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// While the game is not found, log what this process can actually see so we can tell
+    /// "wrong Wine prefix" (game not in list at all) from "different process name".
+    /// </summary>
+    private void LogProcessDiagnostics()
+    {
+        try
+        {
+            var procs = Process.GetProcesses();
+            var names = procs.Select(p => { try { return p.ProcessName; } catch { return "?"; } })
+                             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+            var forza = names.Where(n => n.Contains("forza", StringComparison.OrdinalIgnoreCase)
+                                      || n.Contains("fh6", StringComparison.OrdinalIgnoreCase)
+                                      || n.Contains("horizon", StringComparison.OrdinalIgnoreCase)).ToList();
+            var snap = string.Join(",", names);
+            foreach (var p in procs) p.Dispose();
+            if (snap == _lastProcSnapshot) return;
+            _lastProcSnapshot = snap;
+            _log.Info($"[diag] Game not found. Visible processes ({names.Count}): {snap}");
+            _log.Info(forza.Count > 0
+                ? $"[diag] Forza-like processes: {string.Join(", ", forza)}"
+                : "[diag] No Forza-like process visible. On Steam Deck: the trainer is probably in a different Wine prefix than the game — start it with steamos/run-trainer.sh while the game is running.");
+        }
+        catch (Exception ex) { _log.Error($"[diag] process listing failed: {ex.GetType().Name}: {ex.Message}"); }
     }
 
     private void Poll()
@@ -57,6 +119,7 @@ public sealed class GameProcessService : IDisposable
                 return;
 
             _process = SelectGameProcess();
+            if (_process is null && (_pollCount++ % 5) == 0) LogProcessDiagnostics();
             var nowAttached = IsAttached;
             if (was != nowAttached)
             {
@@ -87,6 +150,18 @@ public sealed class GameProcessService : IDisposable
         {
             var found = Process.GetProcessesByName(name).FirstOrDefault();
             if (found is not null) return found;
+        }
+        // Fallback (Wine/Proton may report truncated or differently-cased names)
+        foreach (var p in Process.GetProcesses())
+        {
+            try
+            {
+                if (p.ProcessName.StartsWith("ForzaHorizon6", StringComparison.OrdinalIgnoreCase)
+                    || p.ProcessName.StartsWith("forzahorizon", StringComparison.OrdinalIgnoreCase))
+                    return p;
+            }
+            catch { }
+            p.Dispose();
         }
         return null;
     }
