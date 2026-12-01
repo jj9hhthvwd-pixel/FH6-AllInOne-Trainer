@@ -2,7 +2,18 @@
 
 The trainer is a normal Windows `.exe`. It only works if it runs **inside the same Proton prefix as Forza Horizon 6**, otherwise it can't see the game process.
 
-## Quick way (Desktop Mode)
+## Recommended: start together with the game (Steam launch option)
+`protontricks-launch` / `proton run` from outside start a *separate* container + wineserver, so the trainer cannot see the game. Start it from inside the game's own session instead:
+
+1. Extract the zip, e.g. to `~/Downloads/FH6AllInOneTrainer-v8.7.0-win-steamos/`.
+2. `chmod +x ~/Downloads/FH6AllInOneTrainer-v8.7.0-win-steamos/steamos/launch-with-game.sh`
+3. Steam -> Forza Horizon 6 -> Properties -> Launch Options:
+   `~/Downloads/FH6AllInOneTrainer-v8.7.0-win-steamos/steamos/launch-with-game.sh %command%`
+   (use the absolute path, e.g. `/home/deck/Downloads/...`)
+4. Start the game. The trainer window appears after ~40 s (`FH6_TRAINER_DELAY` to change). Works in Gaming Mode too.
+5. Log of the launcher: `~/fh6-trainer-launch.log`, trainer log: `trainer.log` next to the exe.
+
+## Alternative (Desktop Mode, may not see the game)
 1. Install **ProtonTricks** from the Discover store (optional but recommended).
 2. Extract the release zip somewhere, e.g. `~/Downloads/FH6Trainer/`.
 3. Start Forza Horizon 6 from Steam, load fully into the world (offline mode).
